@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlaskConical,
   Play,
@@ -12,6 +12,7 @@ import {
   Move,
   Layers,
   Download,
+  Volume2,
 } from "lucide-react";
 import {
   experimentSpecs,
@@ -29,8 +30,10 @@ import {
   notebookKey,
   type LabNote,
   type LabSnapshot,
+  type LabTrial,
 } from "./labNotebook";
 import "./advanced-lab.css";
+import assistantPortrait from "./assistant-portrait.webp";
 const LabScene = lazy(() => import("./AdvancedLabScene"));
 const MolecularView = lazy(() =>
   import("./MoleculeLab").then((m) => ({ default: m.MolecularView })),
@@ -62,99 +65,127 @@ function initialExperiment(): ExperimentId {
     ? (id as ExperimentId)
     : "combustion";
 }
+type VoiceStage = "tools" | "materials" | "ready" | "running" | "review" | "report";
+
 function Assistant({
   message,
+  english,
+  voiceStage,
   running,
-  mistakes,
   onHint,
   onQuestion,
 }: {
   message: string;
+  english: string;
+  voiceStage: VoiceStage;
   running: boolean;
-  mistakes: number;
   onHint: () => void;
   onQuestion: () => void;
 }) {
+  const [language, setLanguage] = useState<"ar" | "en">("ar");
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceError, setVoiceError] = useState(false);
+  const audio = useRef<HTMLAudioElement>(null);
+  const playback = useRef(0);
+  const content = language === "ar" ? message : english;
+  useEffect(() => {
+    const player = audio.current;
+    return () => {
+      playback.current++;
+      if (player && !player.paused) player.pause();
+      window.speechSynthesis?.cancel();
+    };
+  }, []);
+  function stopVoice() {
+    playback.current++;
+    if (audio.current && !audio.current.paused) audio.current.pause();
+    window.speechSynthesis?.cancel();
+    setSpeaking(false);
+  }
+  function speak() {
+    if (speaking) {
+      stopVoice();
+      return;
+    }
+    const request = ++playback.current;
+    setVoiceError(false);
+    setSpeaking(true);
+    function playRecording() {
+      const player = audio.current;
+      if (!player || request !== playback.current) return;
+      player.src = `${import.meta.env.BASE_URL}lab-voice/${language}-${voiceStage}.mp3`;
+      player.play().catch(() => {
+        if (request !== playback.current) return;
+        setSpeaking(false);
+        setVoiceError(true);
+      });
+    }
+    const speech = window.speechSynthesis;
+    const locale = language === "ar" ? "ar-SA" : "en-US";
+    const voices = speech?.getVoices() ?? [];
+    const voice = voices.find((v) => v.lang === locale) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith(language));
+    if (!speech || !window.SpeechSynthesisUtterance || !voice) {
+      playRecording();
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(content);
+    utterance.lang = locale;
+    utterance.voice = voice;
+    utterance.rate = 0.9;
+    utterance.onend = () => {
+      if (request === playback.current) setSpeaking(false);
+    };
+    utterance.onerror = playRecording;
+    speech.speak(utterance);
+  }
   return (
     <aside className="lab-assistant">
+      <audio ref={audio} preload="none" onEnded={() => setSpeaking(false)} />
       <div className="assistant-top">
-        <svg
-          viewBox="0 0 90 90"
-          width="63"
-          height="63"
-          role="img"
-          aria-label="شخصية مساعد المختبر الذكي"
-        >
-          <defs>
-            <linearGradient id="assistant">
-              <stop stopColor="#a28bfa" />
-              <stop offset="1" stopColor="#64dfd1" />
-            </linearGradient>
-          </defs>
-          <g className={running ? "assistant-working" : ""}>
-            <path
-              d="M45 5v10M27 72l-7 12M63 72l7 12"
-              stroke="#93b7db"
-              strokeWidth="4"
-            />
-            <circle cx="45" cy="5" r="4" fill="#7ce8d1" />
-            <rect
-              x="13"
-              y="18"
-              width="64"
-              height="54"
-              rx="19"
-              fill="url(#assistant)"
-            />
-            <rect x="21" y="28" width="48" height="30" rx="12" fill="#11213c" />
-            <ellipse
-              cx="34"
-              cy="41"
-              rx="4"
-              ry={running ? 2 : 5}
-              fill="#81ffe4"
-            />
-            <ellipse
-              cx="56"
-              cy="41"
-              rx="4"
-              ry={running ? 2 : 5}
-              fill="#81ffe4"
-            />
-            <path
-              d={mistakes ? "M37 52q8 -7 16 0" : "M37 49q8 7 16 0"}
-              fill="none"
-              stroke="#81ffe4"
-              strokeWidth="2"
-            />
-            <path
-              d="M7 35v18M83 35v18"
-              stroke="#8ac7dc"
-              strokeWidth="6"
-              strokeLinecap="round"
-            />
-          </g>
-        </svg>
+        <img className={speaking ? "assistant-portrait speaking" : "assistant-portrait"}
+          src={assistantPortrait} alt="مساعدة المختبر ترتدي معطفاً ونظارة واقية" />
         <div>
-          <small>إرشاد قائم على قواعد محلية</small>
-          <h3>مساعد المختبر الذكي</h3>
+          <h3>مساعد المختبر</h3>
           <span className="assistant-status">
-            <i />
-            {running ? "أراقب خطواتك" : "معك في كل اكتشاف"}
+            <i /> {running ? "التجربة جارية" : "إرشاد خطوة بخطوة"}
           </span>
         </div>
       </div>
-      <p aria-live="polite">{message}</p>
+      <p aria-live="polite" lang={language} dir={language === "ar" ? "rtl" : "ltr"}>{content}</p>
       <div className="assistant-actions">
-        <button onClick={onHint}>
-          <Sparkles size={14} /> تلميح علمي
+        <select aria-label="لغة المساعد" value={language} onChange={(event) => {
+          stopVoice();
+          setVoiceError(false);
+          setLanguage(event.target.value as "ar" | "en");
+        }}>
+          <option value="ar">العربية</option>
+          <option value="en" lang="en">English</option>
+        </select>
+        <button onClick={speak} aria-pressed={speaking}>
+          <Volume2 size={16} /> {speaking ? "إيقاف الصوت" : "استمع"}
         </button>
+        <button onClick={onHint}><Sparkles size={14} /> تلميح علمي</button>
         <button onClick={onQuestion}>سؤال للتفكير</button>
       </div>
-      <small>لا اتصال بنموذج ذكاء اصطناعي خارجي.</small>
+      {voiceError && <p role="status">تعذّر تشغيل الصوت. أعد المحاولة أو اقرأ الإرشاد المعروض.</p>}
     </aside>
   );
 }
+const englishTools: Record<string, string> = {
+  beaker: "beaker", flask: "flask", tube: "test tube", pipette: "pipette",
+  balance: "digital balance", heater: "heater", cylinder: "graduated cylinder",
+};
+const coaching: Record<ExperimentId, [string, string]> = {
+  combustion: ["Compare the products when oxygen is plentiful and when it is limited.", "How does the amount of oxygen affect the products?"],
+  bromine: ["Compare the colour change across samples with different types of bonds.", "Which sample would you expect to change the colour most?"],
+  addition: ["Track the carbon–carbon double bond in the starting molecule and the product.", "What happens to the double bond during addition?"],
+  ester: ["Compare predicted equilibrium values after changing one input at a time.", "How would reducing the initial water affect the predicted product amount?"],
+  solubility: ["Compare the polarity of the sample and solvent.", "What pairing would you predict to mix best?"],
+  physical: ["Compare boiling points using the same reference units.", "How might molecular structure explain the observed boiling points?"],
+  polymer: ["Identify the repeating unit in the displayed chain.", "How does the double bond in a monomer change as the chain forms?"],
+  functional: ["Look at the atoms and bonds highlighted in the molecular model.", "Which bond pattern identifies the functional group?"],
+};
 function Chart({
   data,
   title,
@@ -219,7 +250,9 @@ export default function AdvancedLab({
     [tab, setTab] = useState<"controls" | "notebook" | "reports">("controls"),
     [store, setStore] = useState(readNotebook),
     [storageError, setStorageError] = useState(false),
-    [saveMessage, setSaveMessage] = useState("");
+    [saveMessage, setSaveMessage] = useState(""),
+    [englishFeedback, setEnglishFeedback] = useState(""),
+    [observation, setObservation] = useState("");
   const spec = experimentSpecs.find((s) => s.id === id)!;
   const note =
     store.notes[id] || emptyNote(student === "مستكشف" ? "" : student);
@@ -227,9 +260,9 @@ export default function AdvancedLab({
     () => simulate(id, inputs, progress),
     [id, inputs, progress],
   );
-  const needsReagent = ["combustion", "bromine", "addition", "ester"].includes(
-    id,
-  );
+  const needsReagent = [
+    "combustion", "bromine", "addition", "ester", "solubility",
+  ].includes(id);
   const vessels = tools.filter((t) =>
     ["beaker", "flask", "tube", "cylinder"].includes(t),
   );
@@ -242,10 +275,13 @@ export default function AdvancedLab({
     "sample",
     ...(needsReagent ? ["reagent"] : []),
   ].filter((t) => !added.includes(t));
+  const hasLiquid = id === "bromine"
+    ? added.includes("reagent")
+    : (id === "ester" || id === "solubility") && added.includes("sample");
   const guide = guideLab({
     missingTools: missingTools.map((t) => toolNames[t] || t),
     missingMaterials: missingMaterials.map((t) =>
-      t === "sample" ? "العينة" : "المادة المضافة",
+      t === "sample" ? "العينة" : id === "solubility" ? "المذيب" : "المادة المضافة",
     ),
     progress,
     answered: Object.keys(answers).length,
@@ -253,6 +289,27 @@ export default function AdvancedLab({
     level,
     correct: spec.questions.filter((q, i) => answers[i] === q.answer).length,
   });
+  const trials = store.trials[id] ?? [];
+  const voiceStage: VoiceStage = missingTools.length ? "tools"
+    : missingMaterials.length ? "materials"
+      : progress === 0 ? "ready"
+        : progress < 1 ? "running"
+          : Object.keys(answers).length < spec.questions.length ? "review" : "report";
+  const englishGuide = missingTools.length
+    ? `Set up the bench. Add: ${missingTools.map((tool) => englishTools[tool]).join(", ")}.`
+    : missingMaterials.length
+      ? `Set the quantities, then transfer the ${missingMaterials.map((item) => item === "sample" ? "sample" : "second material").join(" and ")} into the vessel.`
+      : progress === 0
+        ? "Record your hypothesis in the notebook, then start the simulation."
+        : progress < 1
+          ? "Watch the changes. You can pause to inspect the readings and equation."
+          : Object.keys(answers).length < spec.questions.length
+            ? "Record a reading and your observation. Change one input to compare another trial, or answer the review questions."
+            : "Use your readings to write a conclusion, then save the report.";
+  useEffect(() => {
+    setEnglishFeedback("");
+    setObservation("");
+  }, [id, inputs, progress === 0]);
   const stage = missingTools.length
     ? 0
     : missingMaterials.length
@@ -350,7 +407,7 @@ export default function AdvancedLab({
       setTools((v) => [...new Set([...v, t])]);
       selectTool(t);
       setFeedback(`نُقلت أداة ${toolNames[t]} إلى الطاولة.`);
-    } else if (kind === "sample" || kind === "reagent") {
+    } else if (kind === "sample" || (kind === "reagent" && needsReagent)) {
       if (missingTools.length) {
         setFeedback("جهّز أدوات التجربة أولاً حتى تجد المواد وعاءً مناسباً.");
         setMistakes((m) => m + 1);
@@ -375,8 +432,24 @@ export default function AdvancedLab({
       setAnswers({});
       setPrintReport(null);
     }
-    setFeedback("راقب التغير. هذا زمن عرض تعليمي وليس زمناً حركياً مقاساً.");
+    setFeedback("راقب التغير وسجّل القراءة عند اكتمال العرض.");
     setRunning(true);
+  }
+  function recordTrial() {
+    if (progress < 1 || !observation.trim()) return;
+    const trial: LabTrial = {
+      setup: describeInputs(inputs),
+      summary: result.summary,
+      observation: observation.trim(),
+      metrics: result.metrics.filter((metric) => !String(metric.value).startsWith("https://")),
+    };
+    setStore((previous) => ({
+      ...previous,
+      trials: { ...previous.trials, [id]: [...(previous.trials[id] ?? []), trial].slice(-12) },
+    }));
+    setObservation("");
+    setFeedback("سُجّلت المحاولة. غيّر متغيراً واحداً ثم قارن النتيجتين.");
+    setEnglishFeedback("Trial recorded. Change one variable and compare the results.");
   }
   function saveReport() {
     if (progress < 1 || Object.keys(answers).length < 3) {
@@ -399,6 +472,7 @@ export default function AdvancedLab({
       title: spec.title,
       date: new Date().toISOString(),
       note: { ...note },
+      trials,
       inputs: { ...inputs },
       equation: result.equation,
       summary: result.summary,
@@ -495,7 +569,9 @@ export default function AdvancedLab({
           ? ["الألكين", "H₂ أو Br₂"]
           : id === "ester"
             ? ["الحمض الكربوكسيلي", "الكحول"]
-            : ["العينة / النموذج", ""];
+            : id === "solubility"
+              ? ["العينة العضوية", "المذيب"]
+              : ["العينة / النموذج", ""];
   const currentReport: LabSnapshot = {
     id,
     title: spec.title,
@@ -586,25 +662,26 @@ export default function AdvancedLab({
                     <g key={t} transform={`translate(${75 + i * 73},70)`}>
                       <path
                         d="M12 20V40L0 130Q20 155 40 130L28 40V20"
+                        className="lab-glass-outline"
                         stroke="#b5e7fa"
                         fill="url(#glass)"
                         strokeWidth="2"
                       />
-                      <path
+                      {t === vesselId && hasLiquid && <path
                         d={`M7 ${110 - progress * 40}L3 128Q20 145 37 128L33 ${110 - progress * 40}Z`}
                         fill={result.color}
                         opacity=".65"
-                      />
+                      />}
                       <text
                         x="20"
                         y="174"
                         textAnchor="middle"
-                        fill="#d6edf8"
+                        fill="currentColor"
                         fontSize="10"
                       >
                         {toolNames[t]}
                       </text>
-                      {running && (
+                      {running && t === vesselId && (
                         <circle cx="20" cy="90" r="4" fill="#cdf7ff" />
                       )}
                     </g>
@@ -632,12 +709,7 @@ export default function AdvancedLab({
                   running={running}
                   progress={progress}
                   color={result.color}
-                  filled={
-                    id === "bromine"
-                      ? added.includes("reagent")
-                      : ["ester", "solubility"].includes(id) &&
-                        added.includes("sample")
-                  }
+                  filled={hasLiquid}
                   vesselId={vesselId}
                   reducedMotion={reducedMotion}
                   onFail={() => setFallback(true)}
@@ -711,6 +783,8 @@ export default function AdvancedLab({
                     aria-label={"إزالة " + toolNames[t]}
                     onClick={() => {
                       setTools((v) => v.filter((x) => x !== t));
+                      if (t === vesselId) setAdded([]);
+                      if (t === selectedTool) setSelectedTool(null);
                       reset();
                     }}
                   >
@@ -722,16 +796,19 @@ export default function AdvancedLab({
           </div>
         </div>
         <Assistant
+          key={id}
           message={feedback ? feedback + " " + guide : guide}
-          running={running && !reducedMotion}
-          mistakes={mistakes}
-          onHint={() => setFeedback(spec.limits)}
-          onQuestion={() =>
-            setFeedback(
-              spec.questions[0].prompt +
-                " ناقش السبب قبل اختيار الإجابة في قسم التقويم.",
-            )
-          }
+          english={englishFeedback || englishGuide}
+          voiceStage={voiceStage}
+          running={running}
+          onHint={() => {
+            setFeedback(spec.limits);
+            setEnglishFeedback(coaching[id][0]);
+          }}
+          onQuestion={() => {
+            setFeedback(spec.questions[0].prompt);
+            setEnglishFeedback(coaching[id][1]);
+          }}
         />
       </div>
       <div className="lab-bottom-tabs">
@@ -1173,6 +1250,24 @@ export default function AdvancedLab({
             </p>
           ))}
           {progress >= 1 && (
+            <div className="lab-measurement">
+              <h3>سجّل قراءة التجربة</h3>
+              <p>دوّن ما لاحظته في المشهد أو في القيم المعروضة. كرّر التجربة مع تغيير متغير واحد وقارن القراءات.</p>
+              <label>
+                ملاحظتي لهذه المحاولة
+                <textarea rows={2} maxLength={1000} value={observation}
+                  onChange={(event) => setObservation(event.target.value)} />
+              </label>
+              <button onClick={recordTrial} disabled={!observation.trim()}>سجّل المحاولة</button>
+              <button onClick={() => {
+                setTab("controls");
+                reset();
+                setAdded([]);
+                document.querySelector(".lab-controls-grid")?.scrollIntoView?.({ block: "nearest" });
+              }}>ابدأ محاولة جديدة</button>
+            </div>
+          )}
+          {progress >= 1 && (
             <div className="lab-assessment">
               <h3>فسّر ما اكتشفته</h3>
               {spec.questions.map((q, i) => (
@@ -1234,6 +1329,12 @@ export default function AdvancedLab({
           )}
         </section>
       )}
+      {trials.length > 0 && (
+        <section className="card lab-trials" aria-label="مقارنة المحاولات">
+          <h3>مقارنة المحاولات</h3>
+          <TrialTable trials={trials} />
+        </section>
+      )}
       <div className="lab-final-actions">
         <button className="primary" onClick={saveReport}>
           <BookOpen size={17} /> احفظ إنجاز التجربة والتقرير
@@ -1257,6 +1358,27 @@ export default function AdvancedLab({
     </section>
   );
 }
+function TrialTable({ trials }: { trials: LabTrial[] }) {
+  return (
+    <div className="trial-table">
+      <table>
+        <thead><tr><th scope="col">المحاولة</th><th scope="col">الإعدادات</th><th scope="col">القراءات</th><th scope="col">ملاحظة الطالب</th></tr></thead>
+        <tbody>
+          {trials.map((trial, index) => (
+            <tr key={index}>
+              <th scope="row">{index + 1}</th>
+              <td>{trial.setup}</td>
+              <td>{trial.summary}<ul>{trial.metrics.map((metric, i) => (
+                <li key={i}>{metric.label} · {metric.value} {metric.unit}</li>
+              ))}</ul></td>
+              <td>{trial.observation}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 function LabPrint({ report: r }: { report: LabSnapshot }) {
   return (
     <article className="lab-report">
@@ -1274,8 +1396,9 @@ function LabPrint({ report: r }: { report: LabSnapshot }) {
           </p>
         </section>
       ))}
+      {!!r.trials?.length && <section><h3>مقارنة المحاولات</h3><TrialTable trials={r.trials} /></section>}
       <h3>إعدادات المحاكاة</h3>
-      <p>{describeInputs(r.id, r.inputs)}</p>
+      <p>{describeInputs(r.inputs)}</p>
       {r.equation && <p dir="ltr">{r.equation}</p>}
       <p>{r.summary}</p>
       {r.metrics && (
@@ -1375,7 +1498,7 @@ const valueLabels: Record<string, string> = {
   H2: "H₂",
   Br2: "Br₂",
 };
-function describeInputs(id: string, inputs: LabSnapshot["inputs"]) {
+function describeInputs(inputs: LabSnapshot["inputs"]) {
   return Object.entries(inputs)
     .map(([k, v]) => {
       let name = valueLabels[String(v)] || String(v);

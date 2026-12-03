@@ -76,17 +76,19 @@ it("migrates old comparison completion to physical-properties without losing stu
   expect(screen.getByText("شارة سابقة", { exact: false })).toBeTruthy();
   cleanup();
 });
-it("persists the light theme and restores it after remount", async () => {
+it("defaults to light and restores an explicitly selected theme", async () => {
   localStorage.clear();
   location.hash = "#progress";
   const { unmount } = render(<App />);
-  fireEvent.click(screen.getByLabelText("الوضع النهاري"));
+  expect(document.querySelector(".day")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("الوضع الليلي"));
   expect(JSON.parse(localStorage.getItem("ocu-progress-v1")!).theme).toBe(
-    "light",
+    "dark",
   );
   unmount();
   render(<App />);
+  expect(document.querySelector(".day")).toBeNull();
+  fireEvent.click(screen.getByLabelText("الوضع النهاري"));
   expect(document.querySelector(".day")).toBeTruthy();
-  expect(screen.getByLabelText("الوضع الليلي")).toBeTruthy();
   cleanup();
 });

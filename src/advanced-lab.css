@@ -973,3 +973,81 @@
     padding: 8px;
   }
 }
+.assistant-portrait {
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border: 3px solid #cbb9ff;
+  border-radius: 50%;
+}
+.assistant-portrait.speaking {
+  animation: assistant-voice 1.4s ease-in-out infinite;
+}
+@keyframes assistant-voice {
+  50% { box-shadow: 0 0 0 7px #9e7df642; }
+}
+.assistant-actions {
+  flex-wrap: wrap;
+}
+.assistant-actions select {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+.lab-measurement {
+  margin-block: 24px;
+  padding: 18px;
+  background: #927be414;
+  border: 1px solid #927be45c;
+  border-radius: 12px;
+}
+.lab-measurement textarea {
+  display: block;
+  width: 100%;
+  margin-block-start: 8px;
+  padding: 10px;
+  border: 1px solid #9d91bc;
+  border-radius: 8px;
+  font: inherit;
+}
+.lab-measurement button {
+  margin-inline-end: 8px;
+  margin-block-end: 6px;
+}
+.lab-trials { margin-block: 20px; }
+.trial-table { overflow-x: auto; }
+.trial-table table { border-collapse: collapse; width: 100%; }
+.trial-table :is(th, td) {
+  text-align: start;
+  vertical-align: top;
+  padding: 10px;
+  border-bottom: 1px solid #8e83a64d;
+}
+.trial-table td:last-child { min-width: 10rem; overflow-wrap: anywhere; }
+.trial-table ul { margin-block: 4px 0; padding-inline-start: 16px; }
+.day .lab-measurement label,
+.day .assistant-status,
+.day .lab-2d p { color: #3a4671; }
+.day .lab-2d .lab-glass-outline { stroke: #537d9f; }
+.day .lab-viewport {
+  background: linear-gradient(135deg, #f3f8ff, #e8eef9);
+  border-color: #c6d4e8;
+}
+.day .lab-viewport :is(.viewport-caption, .viewport-top, .lab-loading) {
+  color: #34476a;
+}
+.day .reagent-palette button,
+.day .tool-cabinet button {
+  border-color: #c4cee0;
+}
+.day .reagent-palette small {
+  color: #465675;
+}
+.day .reagent-palette .added {
+  background: #d9f3e9;
+  color: #205c49;
+}
+.still .assistant-portrait.speaking { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .assistant-portrait.speaking { animation: none; }
+}

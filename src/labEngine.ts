@@ -195,7 +195,7 @@ export const experimentSpecs: ExperimentSpec[] = [
     tools: ["tube", "pipette", "cylinder"],
     instructions: [
       "اختر مركباً ومذيباً.",
-      "أضف العينة افتراضياً وابدأ المقارنة.",
+      "انقل العينة والمذيب إلى الأنبوب ثم شغّل المحاكاة.",
       "غيّر المذيب مع ثبات المركب وسجّل وصف الامتزاج ومصدره.",
     ],
     limits:

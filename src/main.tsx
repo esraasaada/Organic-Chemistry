@@ -60,7 +60,7 @@ const initial: Progress = {
   motion: !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
   font: false,
   contrast: false,
-  theme: "dark",
+  theme: "light",
   schemaVersion: 3,
 };
 function load(): Progress {
@@ -110,7 +110,7 @@ function load(): Progress {
       motion: typeof raw.motion === "boolean" ? raw.motion : initial.motion,
       font: Boolean(raw.font),
       contrast: Boolean(raw.contrast),
-      theme: raw.theme === "light" ? "light" : "dark",
+      theme: raw.theme === "dark" ? "dark" : "light",
     };
   } catch {
     return initial;

@@ -78,8 +78,8 @@ export default function AdvancedLabScene(props: AdvancedLabSceneProps) {
     renderer.domElement.style.touchAction = "none";
     el.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#081525");
-    scene.fog = new THREE.Fog("#081525", 13, 30);
+    scene.background = new THREE.Color("#e5edf7");
+    scene.fog = new THREE.Fog("#e5edf7", 13, 30);
     // A small procedural reflection map is generated once on larger displays only.
     // Phones retain the cheaper direct lighting; no HDR file or network asset is needed.
     let environment: THREE.WebGLRenderTarget | undefined;

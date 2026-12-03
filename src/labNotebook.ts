@@ -1,3 +1,5 @@
+import { experimentSpecs } from "./labEngine";
+
 export type LabNote = {
   student: string;
   hypothesis: string;
@@ -9,11 +11,18 @@ export type LabNote = {
   results: string;
   conclusion: string;
 };
+export type LabTrial = {
+  setup: string;
+  summary: string;
+  observation: string;
+  metrics: { label: string; value: number | string; unit?: string }[];
+};
 export type LabSnapshot = {
   id: string;
   title: string;
   date: string;
   note: LabNote;
+  trials?: LabTrial[];
   inputs: Record<string, number | string | boolean>;
   equation?: string;
   summary: string;
@@ -37,9 +46,26 @@ export const emptyNote = (student: string): LabNote => ({
   conclusion: "",
 });
 export const notebookKey = "ocu-notebook-v3";
+function normalizeTrials(value: unknown): LabTrial[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((trial: LabTrial) =>
+    trial && typeof trial.setup === "string" && typeof trial.summary === "string" &&
+    typeof trial.observation === "string" && Array.isArray(trial.metrics),
+  ).slice(-12).map((trial: LabTrial) => ({
+    setup: trial.setup.slice(0, 4000),
+    summary: trial.summary.slice(0, 4000),
+    observation: trial.observation.slice(0, 1000),
+    metrics: trial.metrics.filter((metric) =>
+      metric && typeof metric.label === "string" &&
+      (typeof metric.value === "string" || Number.isFinite(metric.value)) &&
+      (metric.unit === undefined || typeof metric.unit === "string"),
+    ),
+  }));
+}
 export function readNotebook(): {
   notes: Record<string, LabNote>;
   reports: LabSnapshot[];
+  trials: Record<string, LabTrial[]>;
 } {
   try {
     const x = JSON.parse(localStorage.getItem(notebookKey) || "{}");
@@ -55,19 +81,7 @@ export function readNotebook(): {
     const notes: Record<string, LabNote> = {};
     if (x?.notes && typeof x.notes === "object" && !Array.isArray(x.notes))
       for (const [id, n] of Object.entries(x.notes)) {
-        if (
-          [
-            "combustion",
-            "bromine",
-            "addition",
-            "ester",
-            "solubility",
-            "physical",
-            "polymer",
-            "functional",
-          ].includes(id)
-        )
-          notes[id] = normalize(n);
+        if (experimentSpecs.some((spec) => spec.id === id)) notes[id] = normalize(n);
       }
     const reports = Array.isArray(x?.reports)
       ? x.reports
@@ -88,6 +102,7 @@ export function readNotebook(): {
           .map((r: LabSnapshot) => ({
             ...r,
             note: normalize(r.note),
+            trials: normalizeTrials(r.trials),
             chart: r.chart?.filter(
               (d) =>
                 d && typeof d.label === "string" && Number.isFinite(d.value),
@@ -101,9 +116,14 @@ export function readNotebook(): {
           }))
           .slice(0, 80)
       : [];
-    return { notes, reports };
+    const trials: Record<string, LabTrial[]> = {};
+    for (const { id } of experimentSpecs) {
+      const saved = normalizeTrials(x?.trials?.[id]);
+      if (saved.length) trials[id] = saved;
+    }
+    return { notes, reports, trials };
   } catch {
-    return { notes: {}, reports: [] };
+    return { notes: {}, reports: [], trials: {} };
   }
 }
 export function guideLab({
@@ -132,7 +152,7 @@ export function guideLab({
   if (progress < 1)
     return "قارن النتيجة بتوقعك. يمكنك إيقاف العرض مؤقتاً لدراسة المدخلات والمعادلة؛ زمن العرض ليس زمن تفاعل مقاساً.";
   if (answered < 3)
-    return `انتهى العرض التعليمي. أجب عن أسئلة التقويم الثلاثة.${mistakes ? " تذكر: الأخطاء فرصة لتفسير السبب، وليست عقوبة." : ""}`;
+    return `انتهى العرض. سجّل القراءة وملاحظتك، ثم أجب عن أسئلة التقويم الثلاثة.${mistakes ? " تذكر: الأخطاء فرصة لتفسير السبب، وليست عقوبة." : ""}`;
   if (correct < 2)
     return "أكملت المحاولة، لكن إجابات التقويم تشير إلى حاجة للمراجعة. اقرأ التفسيرات ثم أعد التقويم قبل الانتقال إلى تجربة أصعب.";
   return level === "beginner"

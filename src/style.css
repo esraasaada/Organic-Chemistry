@@ -1668,3 +1668,21 @@ textarea {
     background: white;
   }
 }
+.day main {
+  background:
+    radial-gradient(ellipse at 12% 4%, #e4dbff, transparent 46%),
+    radial-gradient(ellipse at 84% 18%, #dcf6f2, transparent 45%),
+    #f6f8fc;
+}
+.day .hero {
+  background: linear-gradient(120deg, #ffffffd9, #edf1ffb8, #e0f7f0a6);
+  background-size: 190% 190%;
+}
+.day:not(.still) .hero { animation: daylight-shift 14s ease-in-out infinite alternate; }
+@keyframes daylight-shift {
+  from { background-position: 0 50%; }
+  to { background-position: 100% 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .day:not(.still) .hero { animation: none; }
+}

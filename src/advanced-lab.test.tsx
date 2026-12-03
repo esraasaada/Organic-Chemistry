@@ -65,6 +65,12 @@ it("runs every advanced experiment through tools, material transfer, answers and
       vi.advanceTimersByTime(3500);
     });
     expect(screen.getByText("الملاحظة والنتيجة")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("ملاحظتي لهذه المحاولة"), {
+      target: { value: "سجلت القراءة من القيم المعروضة." },
+    });
+    fireEvent.click(screen.getByText("سجّل المحاولة"));
+    expect(within(screen.getByRole("region", { name: "مقارنة المحاولات" }))
+      .getByText("سجلت القراءة من القيم المعروضة.")).toBeTruthy();
     for (const q of spec.questions)
       fireEvent.click(
         screen.getByRole("button", { name: q.options[q.answer] }),
@@ -90,6 +96,8 @@ it("runs every advanced experiment through tools, material transfer, answers and
   }
   expect(complete).toHaveBeenCalledTimes(8);
   expect(readNotebook().reports).toHaveLength(8);
+  expect(readNotebook().trials.solubility).toHaveLength(1);
+  expect(readNotebook().reports[0].trials?.[0].metrics.length).toBeGreaterThan(0);
 });
 it("transfers actual drag-drop payloads and rejects material before tools", async () => {
   location.hash = "#lab";
@@ -117,7 +125,7 @@ it("transfers actual drag-drop payloads and rejects material before tools", asyn
 });
 it("persists editable hypotheses and handles broken notebook JSON", async () => {
   localStorage.setItem(notebookKey, "broken");
-  expect(readNotebook()).toEqual({ notes: {}, reports: [] });
+  expect(readNotebook()).toEqual({ notes: {}, reports: [], trials: {} });
   location.hash = "#lab";
   const { unmount } = render(
     <AdvancedLab student="عمر" onComplete={vi.fn()} />,
